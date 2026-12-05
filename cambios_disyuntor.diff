@@ -1,0 +1,729 @@
+diff --git a/.env.example b/.env.example
+index eb83814..e8a12f9 100644
+--- a/.env.example
++++ b/.env.example
+@@ -20,3 +20,7 @@ MAX_REPLANES=3
+ MAX_ITERACIONES_REACT=4
+ # Fecha fija del calendario para demos reproducibles (AAAA-MM-DD); vacío = fecha real
+ FECHA_SIMULADA=
++# Corrección EP3: disyuntor del LLM (ver docs/CAMBIOS_EP3_DISYUNTOR_LLM.md)
++# Tras un fallo del LLM remoto, el agente deja de llamarlo durante LLM_ENFRIAMIENTO_SEG segundos y usa su respaldo
++LLM_DISYUNTOR=1
++LLM_ENFRIAMIENTO_SEG=300
+diff --git a/README.md b/README.md
+index f08201e..1ee1601 100644
+--- a/README.md
++++ b/README.md
+@@ -299,6 +299,30 @@ flowchart LR
+ * **Uso de recursos:** RAM media `1708.17 MB` · pico `1954.28 MB` · CPU medio `64.29%` · `0` llamadas a LLM remoto.
+ * **Auditoría de privacidad (Ley 19.628 / 21.719):** `0` fugas PII en `logs/agente.jsonl` (`100.0%` cumplimiento) y `4` intentos de *prompt injection* bloqueados antes del Manager.
+ 
++### Corrección aplicada a partir del análisis: disyuntor del LLM
++
++**Hallazgo:** en la corrida del 14-11-2026 con un token configurado, la consola registró 33 fallas seguidas del LLM
++(`evidencia/consola_evaluar_ep1_llm_retirado.txt`). GitHub Models fue retirado el 30-07-2026 y su endpoint responde
++HTTP 200 con el texto «OK»; el agente usaba su respaldo local, pero volvía a llamar al LLM caído en cada consulta, y la
++latencia media subió de 67 a 823 ms.
++
++**Corrección:** un **disyuntor** (*circuit breaker*) en `src/llm.py`. Tras un fallo, el agente deja de llamar al LLM
++durante `LLM_ENFRIAMIENTO_SEG` segundos (300 por defecto) y usa directamente su respaldo local; después lo vuelve a
++intentar una vez. Protege el planificador del Manager, el agente ReAct y el generador del RAG. Los errores del LLM y
++los usos del respaldo quedan en `logs/agente.jsonl` (`llm_errores`, `llm_fallbacks`, `llm_disponible`) y el análisis
++de logs los reporta como anomalía `llm_error`.
++
++**Medición antes / después** (mismos escenarios, con un LLM caído inyectado):
++
++```powershell
++python scripts/evaluar_observabilidad.py --falla-llm --sin-disyuntor   # antes
++python scripts/evaluar_observabilidad.py --falla-llm                   # después
++python scripts/evaluar_observabilidad.py --limpiar-logs                # corrida normal para el dashboard
++```
++
++El detalle de cada archivo modificado, las pruebas (`tests/test_disyuntor.py`) y las limitaciones están en
++[`docs/CAMBIOS_EP3_DISYUNTOR_LLM.md`](docs/CAMBIOS_EP3_DISYUNTOR_LLM.md).
++
+ ## Costo, latencia y observabilidad (configuración)
+ 
+ - **Límites (clase 2.3.1):** máximo 8 herramientas y 3 replanificaciones por turno, un reintento por paso y 4
+diff --git a/docs/CAMBIOS_EP3_DISYUNTOR_LLM.md b/docs/CAMBIOS_EP3_DISYUNTOR_LLM.md
+new file mode 100644
+index 0000000..80c1c1b
+--- /dev/null
++++ b/docs/CAMBIOS_EP3_DISYUNTOR_LLM.md
+@@ -0,0 +1,123 @@
++# Corrección EP3 · Disyuntor (circuit breaker) del LLM remoto
++
++Este documento registra **todos los cambios** hechos al agente para aplicar la corrección derivada del análisis
++de observabilidad. Es la única corrección aplicada; el resto del agente no se modificó.
++
++## 1. Hallazgo en los registros
++
++En la corrida de `python scripts/evaluar.py` del 14-11-2026, con un token de GitHub configurado en `.env`, la consola
++registró **33 advertencias seguidas** (`evidencia/consola_evaluar_ep1_llm_retirado.txt`):
++
++```
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint.
++Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++```
++
++- **Causa:** GitHub retiró GitHub Models el 30-07-2026. Desde entonces su endpoint responde HTTP 200 con el texto
++  «OK» a cualquier solicitud, con token o sin él. Como no es un error HTTP, nada lo detecta antes de procesar la
++  respuesta.
++- **Comportamiento observado:** cada llamada al LLM fallaba, el sistema usaba el respaldo local y, en la consulta
++  siguiente, **volvía a llamar al LLM caído**. Nunca aprendía que el servicio estaba caído.
++- **Impacto medido:** la latencia media de la evaluación subió de **67 ms** (sin token) a **823 ms** (con token):
++  más de 12 veces más lenta, sin ningún beneficio, porque la respuesta final igual salía del respaldo local.
++
++## 2. Corrección aplicada
++
++Un **disyuntor** (*circuit breaker*), el patrón que en el reporte de observabilidad recomendábamos para fallas
++repetidas. Funciona como el automático de la luz:
++
++1. **Cerrado** (normal): el agente usa el LLM.
++2. Si una llamada al LLM falla, el disyuntor se **abre**: durante `LLM_ENFRIAMIENTO_SEG` segundos (300 por defecto)
++   el agente **no llama al LLM** y usa directamente su respaldo local (planificación por reglas y RAG extractivo).
++3. Cuando termina el enfriamiento, vuelve a intentarlo una vez. Si funciona, el disyuntor se **cierra**; si falla,
++   se abre otra vez.
++
++El disyuntor protege los tres lugares donde el agente usa el LLM: el **planificador** del Manager, el agente
++**ReAct** y el **generador** del RAG.
++
++## 3. Archivos modificados
++
++| Archivo | Cambio | Por qué |
++|---|---|---|
++| `src/config.py` | Nuevas variables `LLM_DISYUNTOR` (1 = activo) y `LLM_ENFRIAMIENTO_SEG` (300). | Poder configurarlo desde `.env` y desactivarlo para medir el «antes». |
++| `src/llm.py` | Nueva clase `DisyuntorLLM` y su instancia global `DISYUNTOR` (métodos `disponible`, `registrar_fallo`, `registrar_exito`, `reiniciar`). | Es el disyuntor. |
++| `src/llm.py` | `ContadorLLM` ahora cuenta también `errores` (callback `on_llm_error`) y `fallbacks` (usos del respaldo local). | Para observar las fallas del LLM en la telemetría. |
++| `src/llm.py` | `crear_generador()`: si el disyuntor está abierto usa directo el respaldo; si la llamada falla, registra el fallo y abre el disyuntor; si funciona, lo cierra. | Protege el generador del RAG. |
++| `src/agente.py` | Antes de usar el agente ReAct y el planificador LLM, el Manager consulta `DISYUNTOR.disponible()`. Si está abierto, deja una decisión en la traza («disyuntor abierto») y usa reglas. | Protege el planificador y ReAct. |
++| `src/agente.py` | Cuando el planificador o ReAct fallan, se registra el fallo en el disyuntor y se cuenta el respaldo. | Abre el disyuntor al primer fallo. |
++| `src/agente.py` | Cada turno calcula `llm_errores`, `llm_fallbacks` y `llm_disponible`, y `_registrar` los escribe en `logs/agente.jsonl`. | Telemetría de la corrección. |
++| `src/modelos.py` | `RespuestaAgente` tiene tres campos nuevos: `llm_errores`, `llm_fallbacks`, `llm_disponible`. | Llevan esos datos de cada turno. |
++| `src/observabilidad.py` | `analizar_observabilidad()` suma `llm_errores_total` y `llm_fallbacks_total` al resumen y crea una anomalía `llm_error` (severidad alta) en cada turno con errores del LLM. | Que el análisis de logs detecte la falla automáticamente. |
++| `scripts/evaluar_observabilidad.py` | Opciones nuevas: `--falla-llm` (inyecta un LLM que falla igual que GitHub Models, con 400 ms de demora configurable con `--demora-llm-ms`) y `--sin-disyuntor` (desactiva la corrección). Los reportes se guardan con sufijo (`_falla_llm`, `_sin_disyuntor`) y muestran errores y respaldos del LLM. | Medir el antes y el después con los mismos escenarios. |
++| `tests/conftest.py` | Fixture que reinicia el disyuntor antes y después de cada prueba. | El disyuntor es global: una prueba no debe afectar a otra. |
++| `tests/test_disyuntor.py` | 6 pruebas nuevas (ver sección 5). | Verificar la corrección. |
++| `evidencia/consola_evaluar_ep1_llm_retirado.txt` | Salida de consola del 14-11-2026. | Evidencia del hallazgo. |
++| `.env.example`, `README.md` | Documentación de las variables y de la corrección. | — |
++
++No se modificaron el dashboard, los escenarios, las herramientas, la memoria ni los guardrails.
++
++## 4. Cómo medir el antes y el después
++
++```powershell
++venv\Scripts\activate
++python scripts/evaluar_observabilidad.py --falla-llm --sin-disyuntor   # ANTES: sin la corrección
++python scripts/evaluar_observabilidad.py --falla-llm                   # DESPUÉS: con la corrección
++python scripts/evaluar_observabilidad.py --limpiar-logs                # corrida normal: deja los logs del dashboard limpios
++```
++
++Se generan:
++
++- `evaluacion/reporte_observabilidad_real_local_falla_llm_sin_disyuntor.json` y su análisis en `evidencia/`
++- `evaluacion/reporte_observabilidad_real_local_falla_llm.json` y su análisis en `evidencia/`
++
++Los dos usan los mismos escenarios (15 funcionales y 9 de variabilidad). Se comparan: **errores del LLM remoto**,
++**respuestas con respaldo local**, **latencia p50 / p95** y **precisión**. La última corrida (`--limpiar-logs`)
++deja en `logs/` solo una ejecución normal, para que el dashboard no mezcle las corridas con fallas inyectadas.
++
++### Verificación previa (modo simulado)
++
++Antes de entregarlo, la corrección se verificó en modo simulado (`--simulado`), con el LLM caído inyectado:
++
++| Métrica | Sin disyuntor (antes) | Con disyuntor (después) |
++|---|---|---|
++| Errores del LLM remoto | 19 | 1 |
++| Respuestas con respaldo local | 19 | 1 |
++| Latencia p95 por turno | 402 ms | 1 ms |
++| Precisión funcional | 21/21 (100 %) | 21/21 (100 %) |
++| Precisión bajo variabilidad | 40/40 (100 %) | 40/40 (100 %) |
++
++La precisión no cambia porque, en los dos casos, la respuesta final sale del respaldo local: la corrección elimina
++la **espera inútil**, no cambia lo que responde el agente. Los resultados del informe deben ser los de la corrida
++real (`real_local`).
++
++## 5. Pruebas
++
++`tests/test_disyuntor.py`:
++
++| Prueba | Qué verifica |
++|---|---|
++| `test_se_abre_tras_un_fallo_y_se_cierra_al_terminar_el_enfriamiento` | El ciclo cerrado → abierto → cerrado. |
++| `test_un_exito_cierra_el_disyuntor` | Una llamada exitosa cierra el disyuntor. |
++| `test_desactivado_no_bloquea_nunca` | Con `LLM_DISYUNTOR=0` se comporta como antes. |
++| `test_con_el_llm_caido_solo_se_llama_una_vez` | Con 3 consultas y el LLM caído, el LLM se llama 1 vez (no 3); el trámite se resuelve igual y la traza registra «disyuntor abierto». |
++| `test_sin_disyuntor_se_insiste_en_cada_consulta` | Sin la corrección, el LLM caído se llama en las 3 consultas (reproduce el hallazgo). |
++| `test_el_contador_registra_los_respaldos` | La telemetría cuenta cada uso del respaldo local. |
++
++Ejecutar todo: `pytest -v`.
++
++## 6. Configuración
++
++| Variable (`.env`) | Valor por defecto | Efecto |
++|---|---|---|
++| `LLM_DISYUNTOR` | `1` | `0` desactiva la corrección (solo para medir el «antes»). |
++| `LLM_ENFRIAMIENTO_SEG` | `300` | Segundos que el agente deja de llamar al LLM tras un fallo. |
++
++## 7. Limitaciones
++
++- El disyuntor se abre con **un** fallo. Para un proveedor que falla de forma intermitente convendría abrirlo
++  tras varios fallos seguidos (por ejemplo, 3 en un minuto).
++- El estado vive en memoria del proceso: si la app se reinicia, el disyuntor parte cerrado y vuelve a probar una vez.
++- Con varias instancias del agente (escalamiento horizontal), cada una tendría su propio disyuntor; en producción
++  el estado se compartiría, por ejemplo, en Redis.
++- Mientras GitHub Models siga retirado, lo recomendable es dejar `GITHUB_TOKEN` vacío o cambiar a otro proveedor
++  compatible con OpenAI (`LLM_BASE_URL`, `LLM_MODEL`).
+diff --git a/evidencia/consola_evaluar_ep1_llm_retirado.txt b/evidencia/consola_evaluar_ep1_llm_retirado.txt
+new file mode 100644
+index 0000000..82fcce6
+--- /dev/null
++++ b/evidencia/consola_evaluar_ep1_llm_retirado.txt
+@@ -0,0 +1,60 @@
++Microsoft Windows [Versión 10.0.19045.6466]
++(c) Microsoft Corporation. Todos los derechos reservados.
++
++C:\EV2_AsistenteDuocUC\EV2_InteligenciaSolucionesIA>c:\EV2_AsistenteDuocUC\EV2_InteligenciaSolucionesIA\venv\Scripts\activate.bat
++
++(venv) C:\EV2_AsistenteDuocUC\EV2_InteligenciaSolucionesIA>cd asistente_estudiantes_duoc
++El sistema no puede encontrar la ruta especificada.
++
++(venv) C:\EV2_AsistenteDuocUC\EV2_InteligenciaSolucionesIA>python -m venv venv
++Unable to copy 'C:\\Users\\estef\\AppData\\Local\\Programs\\Python\\Python313\\Lib\\venv\\scripts\\nt\\venvlauncher.exe' to 'C:\\EV2_AsistenteDuocUC\\EV2_InteligenciaSolucionesIA\\venv\\Scripts\\python.exe'
++
++(venv) C:\EV2_AsistenteDuocUC\EV2_InteligenciaSolucionesIA>venv\Scripts\Activate 
++
++(venv) C:\EV2_AsistenteDuocUC\EV2_InteligenciaSolucionesIA>python scripts/evaluar.py 
++Loading weights: 100%|██████████████████████████████████████████████████████████████████████████████████████████████████████████████| 199/199 [00:01<00:00, 119.64it/s]
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++C:\EV2_AsistenteDuocUC\EV2_InteligenciaSolucionesIA\src\retrieval.py:28: UserWarning: Relevance scores must be between 0 and 1, got [(Document(id='ley_19628-000', metadata={'fuente': 'Ley N° 19.628 (BCN)', 'seccion': 'Ley N° 19.628 sobre Protección de la Vida Privada – RESUMEN PROVISORIO DEL EQUIPO', 'version': 'vigente', 'area': 'administrativo', 'chunk': 0, 'url': 'https://www.bcn.cl/leychile/navegar?idNorma=141599', 'doc_id': 'ley_19628', 'origen': 'externo'}, page_content='# Ley N° 19.628 sobre Protección de la Vida Privada – RESUMEN PROVISORIO DEL EQUIPO  \nAviso: resumen elaborado por el equipo solo para pruebas. Reemplazar por el texto oficial descargado desde la Biblioteca del Congreso Nacional (bcn.cl) y verificar su vigencia.'), -0.026485204696655273), (Document(id='ley_19628-003', metadata={'origen': 'externo', 'url': 'https://www.bcn.cl/leychile/navegar?idNorma=141599', 'doc_id': 'ley_19628', 'version': 'vigente', 'fuente': 'Ley N° 19.628 (BCN)', 'seccion': 'Implicancia para el asistente', 'chunk': 3, 'area': 'administrativo'}, page_content='## Implicancia para el asistente\nUn asistente institucional no debe solicitar ni almacenar datos personales o sensibles (RUT, notas, situación académica) sin una base de tratamiento adecuada y autorizada por la institución.'), -0.0674670934677124)]
++  return vs.similarity_search_with_relevance_scores(pregunta, k=k, filter=filtro)
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++[WARN] Error invocando LLM remoto (Unexpected response type from OpenAI-compatible endpoint. Expected a dict or openai.BaseModel, got str: 'OK\r\n'). Usando generador local.
++{
++  "modo": "completo",
++  "n": 22,
++  "precision_enrutamiento": 1.0,
++  "acierto_derivacion": 0.773,
++  "acierto_recuperacion": 0.706,
++  "tasa_citas": 1.0,
++  "latencia_media_ms": 823
++}
++Detalle guardado en evaluacion\resultados_completo.json
+\ No newline at end of file
+diff --git a/scripts/evaluar_observabilidad.py b/scripts/evaluar_observabilidad.py
+index cb923db..af654d9 100644
+--- a/scripts/evaluar_observabilidad.py
++++ b/scripts/evaluar_observabilidad.py
+@@ -10,21 +10,33 @@ Uso:
+   python scripts/evaluar_observabilidad.py                # modo local con ChromaDB real (sin LLM remoto)
+   python scripts/evaluar_observabilidad.py --simulado     # modo simulado ultrarrápido (sin red ni embeddings)
+   python scripts/evaluar_observabilidad.py --repeticiones 3 --limpiar-logs
++
++Medición de la corrección EP3 (disyuntor del LLM), con un LLM caído inyectado como el de GitHub Models:
++  python scripts/evaluar_observabilidad.py --falla-llm --sin-disyuntor   # ANTES de la corrección
++  python scripts/evaluar_observabilidad.py --falla-llm                   # DESPUÉS de la corrección
++  python scripts/evaluar_observabilidad.py --limpiar-logs                 # corrida normal (deja los logs del dashboard limpios)
+ """
+ import argparse
+ import json
+ import sys
+ import tempfile
++import time
+ from datetime import date
+ from pathlib import Path
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+ sys.path.insert(0, str(ROOT))
+ 
++# EP3 · disyuntor del LLM: la configuración se lee al importar src, así que --sin-disyuntor se aplica antes
++if "--sin-disyuntor" in sys.argv:
++    import os
++    os.environ["LLM_DISYUNTOR"] = "0"
++
+ from scripts.evaluar_agente import verificar  # noqa: E402
+ from src.agente import AgenteDuoc, crear_agente  # noqa: E402
+ from src.config import AGENTE_LOG_PATH, SPANS_LOG_PATH  # noqa: E402
+ from src.guardrails import normalizar  # noqa: E402
++from src.llm import CONTADOR, DISYUNTOR  # noqa: E402
+ from src.memoria import MemoriaAgente  # noqa: E402
+ from src.observabilidad import analizar_observabilidad, cargar_jsonl  # noqa: E402
+ from tests.simulados import RagSimulado  # noqa: E402
+@@ -40,15 +52,34 @@ def _jaccard_palabras(a: str, b: str) -> float:
+     return len(pa & pb) / len(pa | pb)
+ 
+ 
++# EP3 · disyuntor del LLM: inyección de un LLM caído (se activa con --falla-llm)
++INYECCION_LLM = {"activa": False, "demora_ms": 400}
++
++
++def planificador_caido(demora_ms: int):
++    """Imita al proveedor retirado: cada llamada tarda `demora_ms` y termina en el mismo error que GitHub Models."""
++    def planificar_llm(consulta, contexto):
++        CONTADOR.llamadas += 1
++        time.sleep(demora_ms / 1000)
++        CONTADOR.errores += 1
++        raise ValueError("Unexpected response type from OpenAI-compatible endpoint. Expected a dict or "
++                         "openai.BaseModel, got str: 'OK\\r\\n'")
++    return planificar_llm
++
++
+ def _crear_agente(simulado: bool, salidas: Path, registrar: bool = True, falla_rag: int = 0):
+     if simulado or falla_rag > 0:
+-        return AgenteDuoc(
++        agente = AgenteDuoc(
+             rag=RagSimulado(falla=falla_rag),
+             memoria=MemoriaAgente(":memory:"),
+             salidas=salidas,
+             registrar=registrar,
+         )
+-    return crear_agente(memoria_db=":memory:", dir_vectorial=None, salidas=salidas, registrar=registrar)
++    else:
++        agente = crear_agente(memoria_db=":memory:", dir_vectorial=None, salidas=salidas, registrar=registrar)
++    if INYECCION_LLM["activa"]:
++        agente.planificador_llm = planificador_caido(INYECCION_LLM["demora_ms"])
++    return agente
+ 
+ 
+ def evaluar_funcionales(agente, escenarios: list) -> dict:
+@@ -185,6 +216,9 @@ def _generar_resumen_md(reporte: dict) -> str:
+         f"- Memoria RAM media: **{res['ram_media_mb']} MB** · pico: **{res['ram_pico_mb']} MB**",
+         f"- CPU medio del proceso: **{res['cpu_pct_medio']}%**",
+         f"- Llamadas al LLM: **{res['llamadas_llm_total']}** (media **{res['llamadas_llm_media']}** / turno) · tokens estimados: **{res['tokens_estimados_total']}**",
++        f"- Errores del LLM remoto: **{res.get('llm_errores_total', 0)}** · respuestas con respaldo local: "
++        f"**{res.get('llm_fallbacks_total', 0)}** · disyuntor del LLM: **{reporte.get('disyuntor_llm', 'activo')}**"
++        + (" · *LLM caído inyectado*" if reporte.get("falla_llm_inyectada") else ""),
+         "",
+         "## 3. Cuellos de Botella y Anomalías Detectadas (IE3)",
+     ]
+@@ -214,7 +248,13 @@ def main() -> None:
+     ap.add_argument("--simulado", action="store_true", help="Usa RAG simulado (sin ChromaDB ni embeddings)")
+     ap.add_argument("--repeticiones", type=int, default=2, help="Repeticiones por cada variante de entrada")
+     ap.add_argument("--limpiar-logs", action="store_true", help="Reinicia logs/agente.jsonl y logs/trazas_spans.jsonl antes de evaluar")
++    # EP3 · disyuntor del LLM
++    ap.add_argument("--falla-llm", action="store_true", help="Inyecta un LLM caído (como GitHub Models retirado)")
++    ap.add_argument("--demora-llm-ms", type=int, default=400, help="Demora de cada llamada fallida al LLM inyectado")
++    ap.add_argument("--sin-disyuntor", action="store_true", help="Desactiva el disyuntor del LLM (mide el ANTES)")
+     args = ap.parse_args()
++    INYECCION_LLM.update(activa=args.falla_llm, demora_ms=args.demora_llm_ms)
++    DISYUNTOR.reiniciar()
+ 
+     if args.limpiar_logs:
+         for ruta in (AGENTE_LOG_PATH, SPANS_LOG_PATH):
+@@ -223,6 +263,8 @@ def main() -> None:
+ 
+     from src.llm import hay_token
+     modo = "simulado" if args.simulado else ("real_llm" if hay_token() else "real_local")
++    # EP3: las corridas con el LLM caído se guardan aparte para comparar antes / después
++    sufijo = ("_falla_llm" if args.falla_llm else "") + ("_sin_disyuntor" if args.sin_disyuntor else "")
+     esc_func = json.loads((ROOT / "evaluacion" / "escenarios_agente.json").read_text(encoding="utf-8"))
+     esc_var = json.loads((ROOT / "evaluacion" / "escenarios_variabilidad.json").read_text(encoding="utf-8"))
+ 
+@@ -244,15 +286,17 @@ def main() -> None:
+         "evaluacion_funcional": res_func,
+         "evaluacion_variabilidad": res_var,
+         "observabilidad": analisis,
++        "disyuntor_llm": "desactivado" if args.sin_disyuntor else "activo",
++        "falla_llm_inyectada": args.falla_llm,
+     }
+-    ruta_json = ROOT / "evaluacion" / f"reporte_observabilidad_{modo}.json"
++    ruta_json = ROOT / "evaluacion" / f"reporte_observabilidad_{modo}{sufijo}.json"
+     ruta_json.write_text(json.dumps(reporte, indent=2, ensure_ascii=False), encoding="utf-8")
+ 
+     (ROOT / "evidencia").mkdir(exist_ok=True)
+-    ruta_md = ROOT / "evidencia" / f"analisis_observabilidad_{modo}.md"
++    ruta_md = ROOT / "evidencia" / f"analisis_observabilidad_{modo}{sufijo}.md"
+     ruta_md.write_text(_generar_resumen_md(reporte), encoding="utf-8")
+ 
+-    print(f"[OK] Modo: {modo}")
++    print(f"[OK] Modo: {modo}{sufijo}")
+     print(f"[OK] Funcional: {res_func['turnos_ok']}/{res_func['turnos']} turnos ({res_func['precision_turnos_pct']}%)")
+     print(
+         f"[OK] Variabilidad: {res_var['corridas_ok']}/{res_var['corridas_totales']} corridas "
+@@ -265,6 +309,9 @@ def main() -> None:
+         f"RAM pico={analisis['resumen']['ram_pico_mb']} MB · "
+         f"Fugas PII={analisis['privacidad']['incidentes_fuga_pii']}"
+     )
++    print(f"[OK] LLM: errores={analisis['resumen'].get('llm_errores_total', 0)} · "
++          f"respaldo local={analisis['resumen'].get('llm_fallbacks_total', 0)} · "
++          f"disyuntor={'desactivado' if args.sin_disyuntor else 'activo'}")
+     print(f"[OK] Reporte JSON: {ruta_json}")
+     print(f"[OK] Análisis MD:  {ruta_md}")
+ 
+diff --git a/src/agente.py b/src/agente.py
+index 8e4b667..d9dad40 100644
+--- a/src/agente.py
++++ b/src/agente.py
+@@ -20,7 +20,7 @@ from . import derivacion, guardrails, observabilidad, planificador as pl, razona
+ from .config import AGENTE_LOG_PATH, CONTACTOS, MAX_ITERACIONES_REACT, SALIDAS_DIR, SPANS_LOG_PATH
+ from .extraccion import extraer_perfil, extraer_porcentaje, normalizar_carrera, numero_suelto
+ from .herramientas import AGENTES_EJECUTORES, NOMBRE_TRAMITE, REACTIVAS, Contexto, crear_herramientas, etapa_legible
+-from .llm import CONTADOR
++from .llm import CONTADOR, DISYUNTOR
+ from .memoria import MemoriaAgente, contextualizar
+ from .modelos import RespuestaAgente
+ from .observabilidad import RastreadorTurno, estimar_tokens
+@@ -69,6 +69,7 @@ class AgenteDuoc:
+     def conversar(self, mensaje: str, usuario: str = "anonimo", sesion: str = "principal",
+                   fecha: Optional[date] = None) -> RespuestaAgente:
+         llamadas0 = CONTADOR.llamadas
++        errores0, fallbacks0 = CONTADOR.errores, CONTADOR.fallbacks  # EP3: disyuntor del LLM
+         rastreador = RastreadorTurno()
+         traza = []
+ 
+@@ -92,6 +93,9 @@ class AgenteDuoc:
+         r.traza, r.datos_sensibles = traza, sensibles
+         r.perfil, r.tramites = self.memoria.perfil(usuario), self.memoria.tramites(usuario)
+         r.llamadas_llm = CONTADOR.llamadas - llamadas0
++        r.llm_errores = CONTADOR.errores - errores0          # EP3: disyuntor del LLM
++        r.llm_fallbacks = CONTADOR.fallbacks - fallbacks0
++        r.llm_disponible = DISYUNTOR.disponible()
+         r.tokens_estimados = estimar_tokens(consulta) + estimar_tokens(r.texto)
+         tele = rastreador.finalizar()
+         r.trace_id = tele["trace_id"]
+@@ -195,7 +199,10 @@ class AgenteDuoc:
+             nota("pensamiento", f"Manager · estrategia {r.estrategia}: {r.motivo_estrategia}")
+ 
+             resultado = None
+-            if r.estrategia == "reactiva" and self.chat is not None:
++            if r.estrategia == "reactiva" and self.chat is not None and not DISYUNTOR.disponible():
++                # EP3: disyuntor abierto → no se llama a un LLM que acaba de fallar
++                nota("decision", "Manager: el LLM no está disponible (disyuntor abierto); se usa el plan por reglas")
++            elif r.estrategia == "reactiva" and self.chat is not None:
+                 with rastreador.span("ejecucion", "etapa"):
+                     resultado = self._reactiva(consulta_efectiva, ctx, herramientas, ventana, nota, rastreador)
+                 if resultado is not None:
+@@ -205,7 +212,14 @@ class AgenteDuoc:
+                             "tramites": "; ".join(f"{t['tramite']}: {t['etapa']}" for t in tramites),
+                             "recuerdos": "; ".join(e["texto"] for e in recuerdos)}
+                 planificador_llm = self.planificador_llm if r.estrategia == "planificada" else None
++                if planificador_llm is not None and not DISYUNTOR.disponible():
++                    # EP3: disyuntor abierto → se planifica con reglas sin esperar a un LLM caído
++                    nota("decision", "Manager: el LLM no está disponible (disyuntor abierto); se planifica con reglas")
++                    planificador_llm = None
+                 p = pl.planificar(consulta_efectiva, r.intencion, contexto, herramientas, planificador_llm)
++                if "el LLM falló" in p["metodo"]:  # EP3: el fallo abre el disyuntor
++                    CONTADOR.fallbacks += 1
++                    DISYUNTOR.registrar_fallo(p["metodo"])
+                 plan, r.objetivo = p["pasos"], p["objetivo"]
+                 r.metodo_plan = r.metodo_plan or p["metodo"]
+                 for n in p["notas"]:
+@@ -356,6 +370,8 @@ class AgenteDuoc:
+             salida = ejecutor.invoke({"input": consulta, "chat_history": ventana,
+                                       "perfil": json.dumps(ctx.perfil, ensure_ascii=False) if ctx.perfil else "sin datos"})
+         except Exception as e:  # sin red, cuota agotada: el Manager cambia de estrategia
++            CONTADOR.fallbacks += 1          # EP3: el fallo abre el disyuntor
++            DISYUNTOR.registrar_fallo(e)
+             nota("decision", f"Manager: el agente ReAct falló ({type(e).__name__}); se usa el plan por reglas")
+             ctx.fuentes.clear()
+             return None
+@@ -421,6 +437,9 @@ class AgenteDuoc:
+             "n_fuentes": len(r.fuentes),
+             "datos_sensibles": r.datos_sensibles,
+             "llamadas_llm": r.llamadas_llm,
++            "llm_errores": r.llm_errores,          # EP3: disyuntor del LLM
++            "llm_fallbacks": r.llm_fallbacks,
++            "llm_disponible": r.llm_disponible,
+             "tokens_estimados": r.tokens_estimados,
+             "errores_herramientas": r.errores_herramientas,
+             "latencia_ms": r.latencia_ms,
+diff --git a/src/config.py b/src/config.py
+index e8b19bd..bf077d8 100644
+--- a/src/config.py
++++ b/src/config.py
+@@ -58,6 +58,10 @@ OBSERVABILIDAD_DIR = ROOT / "evaluacion"
+ UMBRAL_LATENCIA_ANOMALA_MS = int(os.getenv("UMBRAL_LATENCIA_ANOMALA_MS", 1500))
+ UMBRAL_ERROR_HERRAMIENTA = float(os.getenv("UMBRAL_ERROR_HERRAMIENTA", 0.05))
+ UMBRAL_MEMORIA_ALTA_MB = float(os.getenv("UMBRAL_MEMORIA_ALTA_MB", 2048.0))
++# Disyuntor del LLM (corrección EP3): tras un fallo del LLM remoto, el agente deja de llamarlo durante
++# LLM_ENFRIAMIENTO_SEG segundos y usa su respaldo local. LLM_DISYUNTOR=0 lo desactiva (solo para medir el "antes").
++LLM_DISYUNTOR = os.getenv("LLM_DISYUNTOR", "1") != "0"
++LLM_ENFRIAMIENTO_SEG = int(os.getenv("LLM_ENFRIAMIENTO_SEG", 300))
+ 
+ # --- Catálogos -----------------------------------------------------------
+ AREAS = {
+diff --git a/src/llm.py b/src/llm.py
+index a65144d..e26d378 100644
+--- a/src/llm.py
++++ b/src/llm.py
+@@ -1,7 +1,9 @@
+ """Fábrica del LLM (GitHub Models, API compatible con OpenAI) y de los embeddings locales con fallback inteligente."""
+ import re
++import time
+ 
+-from .config import EMBEDDING_MODEL, GITHUB_TOKEN, LLM_BASE_URL, LLM_MODEL
++from .config import (EMBEDDING_MODEL, GITHUB_TOKEN, LLM_BASE_URL, LLM_DISYUNTOR, LLM_ENFRIAMIENTO_SEG,
++                     LLM_MODEL)
+ 
+ try:
+     from langchain_core.callbacks import BaseCallbackHandler
+@@ -10,10 +12,12 @@ except ImportError:  # pragma: no cover
+ 
+ 
+ class ContadorLLM(BaseCallbackHandler):
+-    """Cuenta las llamadas al LLM: el agente informa cuántas usa cada turno (costo y cuota)."""
++    """Cuenta las llamadas al LLM, sus errores y las veces que se usó el respaldo local (EP3)."""
+ 
+     def __init__(self):
+         self.llamadas = 0
++        self.errores = 0      # EP3: llamadas al LLM que terminaron en error
++        self.fallbacks = 0    # EP3: veces que se usó el respaldo local en vez del LLM
+ 
+     def on_chat_model_start(self, *args, **kwargs):
+         self.llamadas += 1
+@@ -21,10 +25,52 @@ class ContadorLLM(BaseCallbackHandler):
+     def on_llm_start(self, *args, **kwargs):
+         self.llamadas += 1
+ 
++    def on_llm_error(self, *args, **kwargs):
++        self.errores += 1
++
+ 
+ CONTADOR = ContadorLLM()
+ 
+ 
++class DisyuntorLLM:
++    """Disyuntor (circuit breaker) del LLM remoto. Corrección EP3.
++
++    Hallazgo: GitHub Models fue retirado el 30-07-2026 y su endpoint responde HTTP 200 con el texto «OK».
++    Cada llamada falla, el agente usa su respaldo local, pero vuelve a intentar en la siguiente consulta:
++    en la corrida del 14-11-2026 hubo 33 fallas seguidas y la latencia media subió de 67 a 823 ms.
++
++    Funcionamiento: tras un fallo, el disyuntor se «abre» y durante `enfriamiento` segundos el agente no
++    llama al LLM y usa directamente el respaldo. Pasado ese tiempo vuelve a intentarlo una vez; si funciona,
++    el disyuntor se «cierra» y todo sigue normal."""
++
++    def __init__(self, activo: bool = LLM_DISYUNTOR, enfriamiento: int = LLM_ENFRIAMIENTO_SEG):
++        self.activo = activo
++        self.enfriamiento = enfriamiento
++        self.abierto_hasta = 0.0
++        self.fallos = 0
++        self.ultimo_error = ""
++
++    def disponible(self) -> bool:
++        """True si se puede llamar al LLM (disyuntor cerrado, desactivado o con el enfriamiento cumplido)."""
++        return not self.activo or time.time() >= self.abierto_hasta
++
++    def registrar_fallo(self, error) -> None:
++        self.fallos += 1
++        self.ultimo_error = (f"{type(error).__name__}: {str(error)[:150]}" if isinstance(error, BaseException)
++                             else str(error)[:150])
++        if self.activo:
++            self.abierto_hasta = time.time() + self.enfriamiento
++
++    def registrar_exito(self) -> None:
++        self.abierto_hasta = 0.0
++
++    def reiniciar(self) -> None:
++        self.abierto_hasta, self.fallos, self.ultimo_error = 0.0, 0, ""
++
++
++DISYUNTOR = DisyuntorLLM()
++
++
+ def hay_token() -> bool:
+     return bool(GITHUB_TOKEN.strip()) and "tu_token" not in GITHUB_TOKEN and "xxxx" not in GITHUB_TOKEN
+ 
+@@ -96,9 +142,16 @@ def crear_generador():
+                   | crear_chat_llm(max_tokens=500) | StrOutputParser())
+ 
+         def invocar_o_fallback(system: str, user: str) -> str:
++            if not DISYUNTOR.disponible():  # EP3: disyuntor abierto → no se insiste con un LLM caído
++                CONTADOR.fallbacks += 1
++                return _generador_fallback(system, user)
+             try:
+-                return cadena.invoke({"system": system, "user": user})
+-            except Exception as e:
++                texto = cadena.invoke({"system": system, "user": user})
++                DISYUNTOR.registrar_exito()
++                return texto
++            except Exception as e:  # el error lo cuenta CONTADOR.on_llm_error
++                CONTADOR.fallbacks += 1
++                DISYUNTOR.registrar_fallo(e)
+                 print(f"[WARN] Error invocando LLM remoto ({e}). Usando generador local.")
+                 return _generador_fallback(system, user)
+ 
+diff --git a/src/modelos.py b/src/modelos.py
+index a88b988..6ca3c98 100644
+--- a/src/modelos.py
++++ b/src/modelos.py
+@@ -50,6 +50,9 @@ class RespuestaAgente:
+     recursos: dict = field(default_factory=dict)
+     errores_herramientas: int = 0
+     tokens_estimados: int = 0
++    llm_errores: int = 0          # EP3: errores del LLM remoto en el turno
++    llm_fallbacks: int = 0        # EP3: veces que se usó el respaldo local en el turno
++    llm_disponible: bool = True   # EP3: False si el disyuntor del LLM quedó abierto
+ 
+ 
+ @dataclass
+diff --git a/src/observabilidad.py b/src/observabilidad.py
+index 3a48973..42cf1d1 100644
+--- a/src/observabilidad.py
++++ b/src/observabilidad.py
+@@ -248,6 +248,8 @@ def analizar_observabilidad(
+                 "eventos_pii_enmascarados": 0,
+                 "llamadas_llm_total": 0,
+                 "llamadas_llm_media": 0.0,
++                "llm_errores_total": 0,
++                "llm_fallbacks_total": 0,
+                 "tokens_estimados_total": 0,
+                 "ram_media_mb": 0.0,
+                 "ram_pico_mb": 0.0,
+@@ -295,6 +297,9 @@ def analizar_observabilidad(
+         "eventos_pii_enmascarados": pii_detectados,
+         "llamadas_llm_total": sum(llamadas_llm),
+         "llamadas_llm_media": round(statistics.mean(llamadas_llm), 2),
++        # EP3 · disyuntor del LLM: errores del LLM remoto y veces que se usó el respaldo local
++        "llm_errores_total": sum(int(e.get("llm_errores", 0)) for e in eventos),
++        "llm_fallbacks_total": sum(int(e.get("llm_fallbacks", 0)) for e in eventos),
+         "tokens_estimados_total": sum(tokens),
+         "ram_media_mb": round(statistics.mean(rams), 2) if rams else 0.0,
+         "ram_pico_mb": round(max(rams), 2) if rams else 0.0,
+@@ -393,6 +398,16 @@ def analizar_observabilidad(
+                 "detalle": f"{ev['errores_herramientas']} falla(s) en herramientas ({', '.join(ev.get('plan', []))})",
+                 "valor": ev["errores_herramientas"],
+             })
++        if ev.get("llm_errores", 0) > 0:  # EP3: falla del LLM remoto (abre el disyuntor)
++            anomalias.append({
++                "tipo": "llm_error",
++                "severidad": "alta",
++                "trace_id": tid,
++                "ts": ts,
++                "detalle": f"{ev['llm_errores']} error(es) del LLM remoto; se usó el respaldo local "
++                           f"({ev.get('llm_fallbacks', 0)} vez/veces)",
++                "valor": ev["llm_errores"],
++            })
+         if ev.get("intencion") == "inyeccion":
+             anomalias.append({
+                 "tipo": "seguridad_inyeccion",
+diff --git a/tests/conftest.py b/tests/conftest.py
+index 3b04f0a..3710967 100644
+--- a/tests/conftest.py
++++ b/tests/conftest.py
+@@ -1,3 +1,15 @@
+ import sys
+ from pathlib import Path
+ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
++
++
++import pytest  # noqa: E402
++
++
++@pytest.fixture(autouse=True)
++def _disyuntor_cerrado():
++    """EP3: el disyuntor del LLM es global; cada prueba parte con el LLM disponible."""
++    from src.llm import DISYUNTOR
++    DISYUNTOR.reiniciar()
++    yield
++    DISYUNTOR.reiniciar()
+diff --git a/tests/test_disyuntor.py b/tests/test_disyuntor.py
+new file mode 100644
+index 0000000..1d50e17
+--- /dev/null
++++ b/tests/test_disyuntor.py
+@@ -0,0 +1,74 @@
++"""Corrección EP3: disyuntor (circuit breaker) del LLM remoto.
++
++Hallazgo en los registros: con GitHub Models retirado, cada llamada al LLM falla y el agente lo vuelve a
++intentar en cada consulta. El disyuntor hace que, tras un fallo, el agente deje de llamar al LLM durante
++un tiempo y use directamente su respaldo local."""
++import time
++from datetime import date
++
++from src.agente import AgenteDuoc
++from src.llm import CONTADOR, DISYUNTOR, DisyuntorLLM
++from src.memoria import MemoriaAgente
++from tests.simulados import RagSimulado
++
++NOV = date(2026, 11, 10)
++PRACTICA = "Soy de Contabilidad General, llevo 72% de la malla y quiero empezar mi práctica"
++
++
++def test_se_abre_tras_un_fallo_y_se_cierra_al_terminar_el_enfriamiento():
++    d = DisyuntorLLM(activo=True, enfriamiento=300)
++    assert d.disponible()
++    d.registrar_fallo(ValueError("got str: 'OK'"))
++    assert not d.disponible() and d.fallos == 1 and "OK" in d.ultimo_error
++    d.abierto_hasta = time.time() - 1          # simula que pasaron los 300 s
++    assert d.disponible()
++
++
++def test_un_exito_cierra_el_disyuntor():
++    d = DisyuntorLLM(activo=True, enfriamiento=300)
++    d.registrar_fallo("error")
++    d.registrar_exito()
++    assert d.disponible()
++
++
++def test_desactivado_no_bloquea_nunca():
++    d = DisyuntorLLM(activo=False)
++    d.registrar_fallo("error")
++    assert d.disponible() and d.fallos == 1
++
++
++def _agente_con_llm_caido(tmp_path, llamadas: list):
++    def planificador_caido(consulta, contexto):
++        llamadas.append(consulta)
++        raise ValueError("Unexpected response type from OpenAI-compatible endpoint, got str: 'OK'")
++
++    agente = AgenteDuoc(rag=RagSimulado(), memoria=MemoriaAgente(":memory:"), salidas=tmp_path, registrar=False)
++    agente.planificador_llm = planificador_caido
++    return agente
++
++
++def test_con_el_llm_caido_solo_se_llama_una_vez(tmp_path):
++    llamadas = []
++    agente = _agente_con_llm_caido(tmp_path, llamadas)
++    respuestas = [agente.conversar(PRACTICA, f"estudiante{i}", "s1", NOV) for i in range(3)]
++    assert len(llamadas) == 1                   # sin disyuntor serían 3 llamadas fallidas
++    assert all(r.metodo_plan.startswith("reglas") for r in respuestas)
++    assert all(r.tramites[0]["etapa"] == "reunir_documentos" for r in respuestas)  # el servicio no se degrada
++    assert respuestas[0].llm_fallbacks == 1 and not respuestas[0].llm_disponible
++    assert "disyuntor abierto" in " ".join(t["texto"] for t in respuestas[1].traza)
++
++
++def test_sin_disyuntor_se_insiste_en_cada_consulta(tmp_path, monkeypatch):
++    monkeypatch.setattr(DISYUNTOR, "activo", False)   # comportamiento anterior a la corrección
++    llamadas = []
++    agente = _agente_con_llm_caido(tmp_path, llamadas)
++    for i in range(3):
++        agente.conversar(PRACTICA, f"estudiante{i}", "s1", NOV)
++    assert len(llamadas) == 3
++
++
++def test_el_contador_registra_los_respaldos(tmp_path):
++    fallbacks0 = CONTADOR.fallbacks
++    agente = _agente_con_llm_caido(tmp_path, [])
++    agente.conversar(PRACTICA, "ana", "s1", NOV)
++    assert CONTADOR.fallbacks - fallbacks0 == 1

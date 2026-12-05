@@ -20,7 +20,7 @@ from . import derivacion, guardrails, observabilidad, planificador as pl, razona
 from .config import AGENTE_LOG_PATH, CONTACTOS, MAX_ITERACIONES_REACT, SALIDAS_DIR, SPANS_LOG_PATH
 from .extraccion import extraer_perfil, extraer_porcentaje, normalizar_carrera, numero_suelto
 from .herramientas import AGENTES_EJECUTORES, NOMBRE_TRAMITE, REACTIVAS, Contexto, crear_herramientas, etapa_legible
-from .llm import CONTADOR
+from .llm import CONTADOR, DISYUNTOR
 from .memoria import MemoriaAgente, contextualizar
 from .modelos import RespuestaAgente
 from .observabilidad import RastreadorTurno, estimar_tokens
@@ -69,6 +69,7 @@ class AgenteDuoc:
     def conversar(self, mensaje: str, usuario: str = "anonimo", sesion: str = "principal",
                   fecha: Optional[date] = None) -> RespuestaAgente:
         llamadas0 = CONTADOR.llamadas
+        errores0, fallbacks0 = CONTADOR.errores, CONTADOR.fallbacks  # EP3: disyuntor del LLM
         rastreador = RastreadorTurno()
         traza = []
 
@@ -92,6 +93,9 @@ class AgenteDuoc:
         r.traza, r.datos_sensibles = traza, sensibles
         r.perfil, r.tramites = self.memoria.perfil(usuario), self.memoria.tramites(usuario)
         r.llamadas_llm = CONTADOR.llamadas - llamadas0
+        r.llm_errores = CONTADOR.errores - errores0          # EP3: disyuntor del LLM
+        r.llm_fallbacks = CONTADOR.fallbacks - fallbacks0
+        r.llm_disponible = DISYUNTOR.disponible()
         r.tokens_estimados = estimar_tokens(consulta) + estimar_tokens(r.texto)
         tele = rastreador.finalizar()
         r.trace_id = tele["trace_id"]
@@ -195,7 +199,10 @@ class AgenteDuoc:
             nota("pensamiento", f"Manager · estrategia {r.estrategia}: {r.motivo_estrategia}")
 
             resultado = None
-            if r.estrategia == "reactiva" and self.chat is not None:
+            if r.estrategia == "reactiva" and self.chat is not None and not DISYUNTOR.disponible():
+                # EP3: disyuntor abierto → no se llama a un LLM que acaba de fallar
+                nota("decision", "Manager: el LLM no está disponible (disyuntor abierto); se usa el plan por reglas")
+            elif r.estrategia == "reactiva" and self.chat is not None:
                 with rastreador.span("ejecucion", "etapa"):
                     resultado = self._reactiva(consulta_efectiva, ctx, herramientas, ventana, nota, rastreador)
                 if resultado is not None:
@@ -205,7 +212,14 @@ class AgenteDuoc:
                             "tramites": "; ".join(f"{t['tramite']}: {t['etapa']}" for t in tramites),
                             "recuerdos": "; ".join(e["texto"] for e in recuerdos)}
                 planificador_llm = self.planificador_llm if r.estrategia == "planificada" else None
+                if planificador_llm is not None and not DISYUNTOR.disponible():
+                    # EP3: disyuntor abierto → se planifica con reglas sin esperar a un LLM caído
+                    nota("decision", "Manager: el LLM no está disponible (disyuntor abierto); se planifica con reglas")
+                    planificador_llm = None
                 p = pl.planificar(consulta_efectiva, r.intencion, contexto, herramientas, planificador_llm)
+                if "el LLM falló" in p["metodo"]:  # EP3: el fallo abre el disyuntor
+                    CONTADOR.fallbacks += 1
+                    DISYUNTOR.registrar_fallo(p["metodo"])
                 plan, r.objetivo = p["pasos"], p["objetivo"]
                 r.metodo_plan = r.metodo_plan or p["metodo"]
                 for n in p["notas"]:
@@ -356,6 +370,8 @@ class AgenteDuoc:
             salida = ejecutor.invoke({"input": consulta, "chat_history": ventana,
                                       "perfil": json.dumps(ctx.perfil, ensure_ascii=False) if ctx.perfil else "sin datos"})
         except Exception as e:  # sin red, cuota agotada: el Manager cambia de estrategia
+            CONTADOR.fallbacks += 1          # EP3: el fallo abre el disyuntor
+            DISYUNTOR.registrar_fallo(e)
             nota("decision", f"Manager: el agente ReAct falló ({type(e).__name__}); se usa el plan por reglas")
             ctx.fuentes.clear()
             return None
@@ -421,6 +437,9 @@ class AgenteDuoc:
             "n_fuentes": len(r.fuentes),
             "datos_sensibles": r.datos_sensibles,
             "llamadas_llm": r.llamadas_llm,
+            "llm_errores": r.llm_errores,          # EP3: disyuntor del LLM
+            "llm_fallbacks": r.llm_fallbacks,
+            "llm_disponible": r.llm_disponible,
             "tokens_estimados": r.tokens_estimados,
             "errores_herramientas": r.errores_herramientas,
             "latencia_ms": r.latencia_ms,

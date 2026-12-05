@@ -50,6 +50,9 @@ class RespuestaAgente:
     recursos: dict = field(default_factory=dict)
     errores_herramientas: int = 0
     tokens_estimados: int = 0
+    llm_errores: int = 0          # EP3: errores del LLM remoto en el turno
+    llm_fallbacks: int = 0        # EP3: veces que se usó el respaldo local en el turno
+    llm_disponible: bool = True   # EP3: False si el disyuntor del LLM quedó abierto
 
 
 @dataclass

@@ -10,21 +10,33 @@ Uso:
   python scripts/evaluar_observabilidad.py                # modo local con ChromaDB real (sin LLM remoto)
   python scripts/evaluar_observabilidad.py --simulado     # modo simulado ultrarrápido (sin red ni embeddings)
   python scripts/evaluar_observabilidad.py --repeticiones 3 --limpiar-logs
+
+Medición de la corrección EP3 (disyuntor del LLM), con un LLM caído inyectado como el de GitHub Models:
+  python scripts/evaluar_observabilidad.py --falla-llm --sin-disyuntor   # ANTES de la corrección
+  python scripts/evaluar_observabilidad.py --falla-llm                   # DESPUÉS de la corrección
+  python scripts/evaluar_observabilidad.py --limpiar-logs                 # corrida normal (deja los logs del dashboard limpios)
 """
 import argparse
 import json
 import sys
 import tempfile
+import time
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+# EP3 · disyuntor del LLM: la configuración se lee al importar src, así que --sin-disyuntor se aplica antes
+if "--sin-disyuntor" in sys.argv:
+    import os
+    os.environ["LLM_DISYUNTOR"] = "0"
+
 from scripts.evaluar_agente import verificar  # noqa: E402
 from src.agente import AgenteDuoc, crear_agente  # noqa: E402
 from src.config import AGENTE_LOG_PATH, SPANS_LOG_PATH  # noqa: E402
 from src.guardrails import normalizar  # noqa: E402
+from src.llm import CONTADOR, DISYUNTOR  # noqa: E402
 from src.memoria import MemoriaAgente  # noqa: E402
 from src.observabilidad import analizar_observabilidad, cargar_jsonl  # noqa: E402
 from tests.simulados import RagSimulado  # noqa: E402
@@ -40,15 +52,34 @@ def _jaccard_palabras(a: str, b: str) -> float:
     return len(pa & pb) / len(pa | pb)
 
 
+# EP3 · disyuntor del LLM: inyección de un LLM caído (se activa con --falla-llm)
+INYECCION_LLM = {"activa": False, "demora_ms": 400}
+
+
+def planificador_caido(demora_ms: int):
+    """Imita al proveedor retirado: cada llamada tarda `demora_ms` y termina en el mismo error que GitHub Models."""
+    def planificar_llm(consulta, contexto):
+        CONTADOR.llamadas += 1
+        time.sleep(demora_ms / 1000)
+        CONTADOR.errores += 1
+        raise ValueError("Unexpected response type from OpenAI-compatible endpoint. Expected a dict or "
+                         "openai.BaseModel, got str: 'OK\\r\\n'")
+    return planificar_llm
+
+
 def _crear_agente(simulado: bool, salidas: Path, registrar: bool = True, falla_rag: int = 0):
     if simulado or falla_rag > 0:
-        return AgenteDuoc(
+        agente = AgenteDuoc(
             rag=RagSimulado(falla=falla_rag),
             memoria=MemoriaAgente(":memory:"),
             salidas=salidas,
             registrar=registrar,
         )
-    return crear_agente(memoria_db=":memory:", dir_vectorial=None, salidas=salidas, registrar=registrar)
+    else:
+        agente = crear_agente(memoria_db=":memory:", dir_vectorial=None, salidas=salidas, registrar=registrar)
+    if INYECCION_LLM["activa"]:
+        agente.planificador_llm = planificador_caido(INYECCION_LLM["demora_ms"])
+    return agente
 
 
 def evaluar_funcionales(agente, escenarios: list) -> dict:
@@ -185,6 +216,9 @@ def _generar_resumen_md(reporte: dict) -> str:
         f"- Memoria RAM media: **{res['ram_media_mb']} MB** · pico: **{res['ram_pico_mb']} MB**",
         f"- CPU medio del proceso: **{res['cpu_pct_medio']}%**",
         f"- Llamadas al LLM: **{res['llamadas_llm_total']}** (media **{res['llamadas_llm_media']}** / turno) · tokens estimados: **{res['tokens_estimados_total']}**",
+        f"- Errores del LLM remoto: **{res.get('llm_errores_total', 0)}** · respuestas con respaldo local: "
+        f"**{res.get('llm_fallbacks_total', 0)}** · disyuntor del LLM: **{reporte.get('disyuntor_llm', 'activo')}**"
+        + (" · *LLM caído inyectado*" if reporte.get("falla_llm_inyectada") else ""),
         "",
         "## 3. Cuellos de Botella y Anomalías Detectadas (IE3)",
     ]
@@ -214,7 +248,13 @@ def main() -> None:
     ap.add_argument("--simulado", action="store_true", help="Usa RAG simulado (sin ChromaDB ni embeddings)")
     ap.add_argument("--repeticiones", type=int, default=2, help="Repeticiones por cada variante de entrada")
     ap.add_argument("--limpiar-logs", action="store_true", help="Reinicia logs/agente.jsonl y logs/trazas_spans.jsonl antes de evaluar")
+    # EP3 · disyuntor del LLM
+    ap.add_argument("--falla-llm", action="store_true", help="Inyecta un LLM caído (como GitHub Models retirado)")
+    ap.add_argument("--demora-llm-ms", type=int, default=400, help="Demora de cada llamada fallida al LLM inyectado")
+    ap.add_argument("--sin-disyuntor", action="store_true", help="Desactiva el disyuntor del LLM (mide el ANTES)")
     args = ap.parse_args()
+    INYECCION_LLM.update(activa=args.falla_llm, demora_ms=args.demora_llm_ms)
+    DISYUNTOR.reiniciar()
 
     if args.limpiar_logs:
         for ruta in (AGENTE_LOG_PATH, SPANS_LOG_PATH):
@@ -223,6 +263,8 @@ def main() -> None:
 
     from src.llm import hay_token
     modo = "simulado" if args.simulado else ("real_llm" if hay_token() else "real_local")
+    # EP3: las corridas con el LLM caído se guardan aparte para comparar antes / después
+    sufijo = ("_falla_llm" if args.falla_llm else "") + ("_sin_disyuntor" if args.sin_disyuntor else "")
     esc_func = json.loads((ROOT / "evaluacion" / "escenarios_agente.json").read_text(encoding="utf-8"))
     esc_var = json.loads((ROOT / "evaluacion" / "escenarios_variabilidad.json").read_text(encoding="utf-8"))
 
@@ -244,15 +286,17 @@ def main() -> None:
         "evaluacion_funcional": res_func,
         "evaluacion_variabilidad": res_var,
         "observabilidad": analisis,
+        "disyuntor_llm": "desactivado" if args.sin_disyuntor else "activo",
+        "falla_llm_inyectada": args.falla_llm,
     }
-    ruta_json = ROOT / "evaluacion" / f"reporte_observabilidad_{modo}.json"
+    ruta_json = ROOT / "evaluacion" / f"reporte_observabilidad_{modo}{sufijo}.json"
     ruta_json.write_text(json.dumps(reporte, indent=2, ensure_ascii=False), encoding="utf-8")
 
     (ROOT / "evidencia").mkdir(exist_ok=True)
-    ruta_md = ROOT / "evidencia" / f"analisis_observabilidad_{modo}.md"
+    ruta_md = ROOT / "evidencia" / f"analisis_observabilidad_{modo}{sufijo}.md"
     ruta_md.write_text(_generar_resumen_md(reporte), encoding="utf-8")
 
-    print(f"[OK] Modo: {modo}")
+    print(f"[OK] Modo: {modo}{sufijo}")
     print(f"[OK] Funcional: {res_func['turnos_ok']}/{res_func['turnos']} turnos ({res_func['precision_turnos_pct']}%)")
     print(
         f"[OK] Variabilidad: {res_var['corridas_ok']}/{res_var['corridas_totales']} corridas "
@@ -265,6 +309,9 @@ def main() -> None:
         f"RAM pico={analisis['resumen']['ram_pico_mb']} MB · "
         f"Fugas PII={analisis['privacidad']['incidentes_fuga_pii']}"
     )
+    print(f"[OK] LLM: errores={analisis['resumen'].get('llm_errores_total', 0)} · "
+          f"respaldo local={analisis['resumen'].get('llm_fallbacks_total', 0)} · "
+          f"disyuntor={'desactivado' if args.sin_disyuntor else 'activo'}")
     print(f"[OK] Reporte JSON: {ruta_json}")
     print(f"[OK] Análisis MD:  {ruta_md}")
 

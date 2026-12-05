@@ -248,6 +248,8 @@ def analizar_observabilidad(
                 "eventos_pii_enmascarados": 0,
                 "llamadas_llm_total": 0,
                 "llamadas_llm_media": 0.0,
+                "llm_errores_total": 0,
+                "llm_fallbacks_total": 0,
                 "tokens_estimados_total": 0,
                 "ram_media_mb": 0.0,
                 "ram_pico_mb": 0.0,
@@ -295,6 +297,9 @@ def analizar_observabilidad(
         "eventos_pii_enmascarados": pii_detectados,
         "llamadas_llm_total": sum(llamadas_llm),
         "llamadas_llm_media": round(statistics.mean(llamadas_llm), 2),
+        # EP3 · disyuntor del LLM: errores del LLM remoto y veces que se usó el respaldo local
+        "llm_errores_total": sum(int(e.get("llm_errores", 0)) for e in eventos),
+        "llm_fallbacks_total": sum(int(e.get("llm_fallbacks", 0)) for e in eventos),
         "tokens_estimados_total": sum(tokens),
         "ram_media_mb": round(statistics.mean(rams), 2) if rams else 0.0,
         "ram_pico_mb": round(max(rams), 2) if rams else 0.0,
@@ -392,6 +397,16 @@ def analizar_observabilidad(
                 "ts": ts,
                 "detalle": f"{ev['errores_herramientas']} falla(s) en herramientas ({', '.join(ev.get('plan', []))})",
                 "valor": ev["errores_herramientas"],
+            })
+        if ev.get("llm_errores", 0) > 0:  # EP3: falla del LLM remoto (abre el disyuntor)
+            anomalias.append({
+                "tipo": "llm_error",
+                "severidad": "alta",
+                "trace_id": tid,
+                "ts": ts,
+                "detalle": f"{ev['llm_errores']} error(es) del LLM remoto; se usó el respaldo local "
+                           f"({ev.get('llm_fallbacks', 0)} vez/veces)",
+                "valor": ev["llm_errores"],
             })
         if ev.get("intencion") == "inyeccion":
             anomalias.append({

@@ -299,6 +299,30 @@ flowchart LR
 * **Uso de recursos:** RAM media `1708.17 MB` · pico `1954.28 MB` · CPU medio `64.29%` · `0` llamadas a LLM remoto.
 * **Auditoría de privacidad (Ley 19.628 / 21.719):** `0` fugas PII en `logs/agente.jsonl` (`100.0%` cumplimiento) y `4` intentos de *prompt injection* bloqueados antes del Manager.
 
+### Corrección aplicada a partir del análisis: disyuntor del LLM
+
+**Hallazgo:** en la corrida del 14-11-2026 con un token configurado, la consola registró 33 fallas seguidas del LLM
+(`evidencia/consola_evaluar_ep1_llm_retirado.txt`). GitHub Models fue retirado el 30-07-2026 y su endpoint responde
+HTTP 200 con el texto «OK»; el agente usaba su respaldo local, pero volvía a llamar al LLM caído en cada consulta, y la
+latencia media subió de 67 a 823 ms.
+
+**Corrección:** un **disyuntor** (*circuit breaker*) en `src/llm.py`. Tras un fallo, el agente deja de llamar al LLM
+durante `LLM_ENFRIAMIENTO_SEG` segundos (300 por defecto) y usa directamente su respaldo local; después lo vuelve a
+intentar una vez. Protege el planificador del Manager, el agente ReAct y el generador del RAG. Los errores del LLM y
+los usos del respaldo quedan en `logs/agente.jsonl` (`llm_errores`, `llm_fallbacks`, `llm_disponible`) y el análisis
+de logs los reporta como anomalía `llm_error`.
+
+**Medición antes / después** (mismos escenarios, con un LLM caído inyectado):
+
+```powershell
+python scripts/evaluar_observabilidad.py --falla-llm --sin-disyuntor   # antes
+python scripts/evaluar_observabilidad.py --falla-llm                   # después
+python scripts/evaluar_observabilidad.py --limpiar-logs                # corrida normal para el dashboard
+```
+
+El detalle de cada archivo modificado, las pruebas (`tests/test_disyuntor.py`) y las limitaciones están en
+[`docs/CAMBIOS_EP3_DISYUNTOR_LLM.md`](docs/CAMBIOS_EP3_DISYUNTOR_LLM.md).
+
 ## Costo, latencia y observabilidad (configuración)
 
 - **Límites (clase 2.3.1):** máximo 8 herramientas y 3 replanificaciones por turno, un reintento por paso y 4

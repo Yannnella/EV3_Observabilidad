@@ -116,7 +116,7 @@
         "consistencia_estrategia_pct": 100.0,
         "consistencia_herramientas_unicas": 1,
         "estabilidad_lexica_pct": 100.0,
-        "latencia_media_ms": 75.5
+        "latencia_media_ms": 184.0
       },
       {
         "id": "V02",
@@ -127,7 +127,7 @@
         "consistencia_estrategia_pct": 100.0,
         "consistencia_herramientas_unicas": 1,
         "estabilidad_lexica_pct": 92.91,
-        "latencia_media_ms": 51.0
+        "latencia_media_ms": 93.17
       },
       {
         "id": "V03",
@@ -138,7 +138,7 @@
         "consistencia_estrategia_pct": 100.0,
         "consistencia_herramientas_unicas": 1,
         "estabilidad_lexica_pct": 100.0,
-        "latencia_media_ms": 49.83
+        "latencia_media_ms": 77.5
       },
       {
         "id": "V04",
@@ -149,7 +149,7 @@
         "consistencia_estrategia_pct": 100.0,
         "consistencia_herramientas_unicas": 1,
         "estabilidad_lexica_pct": 100.0,
-        "latencia_media_ms": 51.0
+        "latencia_media_ms": 81.75
       },
       {
         "id": "V05",
@@ -160,7 +160,7 @@
         "consistencia_estrategia_pct": 100.0,
         "consistencia_herramientas_unicas": 1,
         "estabilidad_lexica_pct": 100.0,
-        "latencia_media_ms": 52.0
+        "latencia_media_ms": 88.25
       },
       {
         "id": "V06",
@@ -171,7 +171,7 @@
         "consistencia_estrategia_pct": 100.0,
         "consistencia_herramientas_unicas": 1,
         "estabilidad_lexica_pct": 100.0,
-        "latencia_media_ms": 52.75
+        "latencia_media_ms": 80.75
       },
       {
         "id": "V07",
@@ -182,7 +182,7 @@
         "consistencia_estrategia_pct": 100.0,
         "consistencia_herramientas_unicas": 1,
         "estabilidad_lexica_pct": 100.0,
-        "latencia_media_ms": 0.0
+        "latencia_media_ms": 3.5
       },
       {
         "id": "V08",
@@ -193,7 +193,7 @@
         "consistencia_estrategia_pct": 100.0,
         "consistencia_herramientas_unicas": 1,
         "estabilidad_lexica_pct": 77.41,
-        "latencia_media_ms": 64.25
+        "latencia_media_ms": 173.0
       },
       {
         "id": "V09",
@@ -204,18 +204,18 @@
         "consistencia_estrategia_pct": 100.0,
         "consistencia_herramientas_unicas": 1,
         "estabilidad_lexica_pct": 91.67,
-        "latencia_media_ms": 3.0
+        "latencia_media_ms": 10.5
       }
     ]
   },
   "observabilidad": {
     "resumen": {
       "total_turnos": 61,
-      "latencia_media_ms": 49.0,
-      "latencia_p50_ms": 51.0,
-      "latencia_p95_ms": 79.0,
-      "latencia_p99_ms": 90.4,
-      "latencia_max_ms": 100.0,
+      "latencia_media_ms": 94.13,
+      "latencia_p50_ms": 83.0,
+      "latencia_p95_ms": 201.0,
+      "latencia_p99_ms": 304.4,
+      "latencia_max_ms": 404.0,
       "errores_herramientas_total": 4,
       "ejecuciones_herramientas_total": 151,
       "tasa_error_herramientas_pct": 2.65,
@@ -228,17 +228,19 @@
       "eventos_pii_enmascarados": 7,
       "llamadas_llm_total": 0,
       "llamadas_llm_media": 0,
+      "llm_errores_total": 0,
+      "llm_fallbacks_total": 0,
       "tokens_estimados_total": 9976,
-      "ram_media_mb": 1708.17,
-      "ram_pico_mb": 1954.28,
-      "cpu_pct_medio": 64.29
+      "ram_media_mb": 1405.89,
+      "ram_pico_mb": 1506.29,
+      "cpu_pct_medio": 48.81
     },
     "por_estrategia": [
       {
         "estrategia": "bloqueada",
         "turnos": 4,
-        "latencia_media_ms": 0.0,
-        "latencia_p95_ms": 0.0,
+        "latencia_media_ms": 3.5,
+        "latencia_p95_ms": 4.0,
         "replanes": 0,
         "errores": 0,
         "derivaciones": 0
@@ -246,8 +248,8 @@
       {
         "estrategia": "directa",
         "turnos": 2,
-        "latencia_media_ms": 20.5,
-        "latencia_p95_ms": 26.35,
+        "latencia_media_ms": 34.5,
+        "latencia_p95_ms": 43.05,
         "replanes": 0,
         "errores": 0,
         "derivaciones": 1
@@ -255,8 +257,8 @@
       {
         "estrategia": "planificada",
         "turnos": 21,
-        "latencia_media_ms": 50.05,
-        "latencia_p95_ms": 84.0,
+        "latencia_media_ms": 85.52,
+        "latencia_p95_ms": 131.0,
         "replanes": 10,
         "errores": 0,
         "derivaciones": 0
@@ -264,8 +266,8 @@
       {
         "estrategia": "reactiva",
         "turnos": 34,
-        "latencia_media_ms": 55.79,
-        "latencia_p95_ms": 79.0,
+        "latencia_media_ms": 113.62,
+        "latencia_p95_ms": 207.65,
         "replanes": 14,
         "errores": 4,
         "derivaciones": 7
@@ -275,41 +277,41 @@
       {
         "etapa": "ejecucion",
         "muestras": 57,
-        "latencia_media_ms": 27.91,
-        "latencia_p95_ms": 54.14,
-        "latencia_max_ms": 57.83,
-        "participacion_pct": 53.9
-      },
-      {
-        "etapa": "sintesis",
-        "muestras": 57,
-        "latencia_media_ms": 11.99,
-        "latencia_p95_ms": 14.77,
-        "latencia_max_ms": 15.35,
-        "participacion_pct": 23.1
+        "latencia_media_ms": 46.86,
+        "latencia_p95_ms": 103.75,
+        "latencia_max_ms": 149.63,
+        "participacion_pct": 48.7
       },
       {
         "etapa": "memoria",
         "muestras": 57,
-        "latencia_media_ms": 11.77,
-        "latencia_p95_ms": 12.33,
-        "latencia_max_ms": 89.25,
-        "participacion_pct": 22.7
+        "latencia_media_ms": 26.17,
+        "latencia_p95_ms": 40.07,
+        "latencia_max_ms": 221.09,
+        "participacion_pct": 27.2
+      },
+      {
+        "etapa": "sintesis",
+        "muestras": 57,
+        "latencia_media_ms": 22.89,
+        "latencia_p95_ms": 41.92,
+        "latencia_max_ms": 72.01,
+        "participacion_pct": 23.8
       },
       {
         "etapa": "planificacion",
         "muestras": 57,
-        "latencia_media_ms": 0.11,
-        "latencia_p95_ms": 0.15,
-        "latencia_max_ms": 0.17,
-        "participacion_pct": 0.2
+        "latencia_media_ms": 0.13,
+        "latencia_p95_ms": 0.2,
+        "latencia_max_ms": 0.4,
+        "participacion_pct": 0.1
       },
       {
         "etapa": "guardrails",
         "muestras": 61,
-        "latencia_media_ms": 0.06,
-        "latencia_p95_ms": 0.08,
-        "latencia_max_ms": 0.08,
+        "latencia_media_ms": 0.12,
+        "latencia_p95_ms": 0.13,
+        "latencia_max_ms": 1.86,
         "participacion_pct": 0.1
       }
     ],
@@ -319,194 +321,194 @@
         "llamadas": 59,
         "errores": 4,
         "tasa_error_pct": 6.78,
-        "latencia_media_ms": 25.83,
-        "latencia_p95_ms": 52.39,
-        "latencia_max_ms": 55.56
+        "latencia_media_ms": 42.65,
+        "latencia_p95_ms": 85.6,
+        "latencia_max_ms": 96.17
       },
       {
         "herramienta": "verificar_requisitos_practica",
         "llamadas": 19,
         "errores": 0,
         "tasa_error_pct": 0.0,
-        "latencia_media_ms": 0.97,
-        "latencia_p95_ms": 1.76,
-        "latencia_max_ms": 9.41
+        "latencia_media_ms": 1.12,
+        "latencia_p95_ms": 2.14,
+        "latencia_max_ms": 11.45
       },
       {
         "herramienta": "guardar_tramite",
         "llamadas": 18,
         "errores": 0,
         "tasa_error_pct": 0.0,
-        "latencia_media_ms": 0.38,
-        "latencia_p95_ms": 0.5,
-        "latencia_max_ms": 0.52
+        "latencia_media_ms": 0.45,
+        "latencia_p95_ms": 0.59,
+        "latencia_max_ms": 0.61
       },
       {
         "herramienta": "consultar_calendario",
         "llamadas": 14,
         "errores": 0,
         "tasa_error_pct": 0.0,
-        "latencia_media_ms": 0.49,
-        "latencia_p95_ms": 0.63,
-        "latencia_max_ms": 0.93
+        "latencia_media_ms": 0.56,
+        "latencia_p95_ms": 0.88,
+        "latencia_max_ms": 1.49
       },
       {
         "herramienta": "registrar_derivacion",
         "llamadas": 8,
         "errores": 0,
         "tasa_error_pct": 0.0,
-        "latencia_media_ms": 1.44,
-        "latencia_p95_ms": 2.16,
-        "latencia_max_ms": 2.47
+        "latencia_media_ms": 10.51,
+        "latencia_p95_ms": 44.32,
+        "latencia_max_ms": 61.9
       },
       {
         "herramienta": "calcular_asistencia",
         "llamadas": 7,
         "errores": 0,
         "tasa_error_pct": 0.0,
-        "latencia_media_ms": 0.47,
-        "latencia_p95_ms": 0.53,
-        "latencia_max_ms": 0.55
+        "latencia_media_ms": 1.76,
+        "latencia_p95_ms": 6.09,
+        "latencia_max_ms": 8.06
       },
       {
         "herramienta": "calcular_nota_necesaria",
         "llamadas": 7,
         "errores": 0,
         "tasa_error_pct": 0.0,
-        "latencia_media_ms": 0.46,
-        "latencia_p95_ms": 0.5,
-        "latencia_max_ms": 0.52
+        "latencia_media_ms": 0.51,
+        "latencia_p95_ms": 0.7,
+        "latencia_max_ms": 0.78
       },
       {
         "herramienta": "redactar_solicitud",
         "llamadas": 1,
         "errores": 0,
         "tasa_error_pct": 0.0,
-        "latencia_media_ms": 2.89,
-        "latencia_p95_ms": 2.89,
-        "latencia_max_ms": 2.89
+        "latencia_media_ms": 1.44,
+        "latencia_p95_ms": 1.44,
+        "latencia_max_ms": 1.44
       },
       {
         "herramienta": "consultar_mis_tramites",
         "llamadas": 1,
         "errores": 0,
         "tasa_error_pct": 0.0,
-        "latencia_media_ms": 0.46,
-        "latencia_p95_ms": 0.46,
-        "latencia_max_ms": 0.46
+        "latencia_media_ms": 0.43,
+        "latencia_p95_ms": 0.43,
+        "latencia_max_ms": 0.43
       },
       {
         "herramienta": "olvidar_mis_datos",
         "llamadas": 1,
         "errores": 0,
         "tasa_error_pct": 0.0,
-        "latencia_media_ms": 3.25,
-        "latencia_p95_ms": 3.25,
-        "latencia_max_ms": 3.25
+        "latencia_media_ms": 4.99,
+        "latencia_p95_ms": 4.99,
+        "latencia_max_ms": 4.99
       }
     ],
     "anomalias": [
       {
         "tipo": "privacidad_pii_enmascarado",
         "severidad": "info",
-        "trace_id": "37de5ff2c89747ec",
-        "ts": "2026-12-04T22:13:27",
+        "trace_id": "1bfbb8d9707743db",
+        "ts": "2026-12-04T23:37:48",
         "detalle": "Datos sensibles enmascarados automáticamente: RUT",
         "valor": 1
       },
       {
         "tipo": "privacidad_pii_enmascarado",
         "severidad": "info",
-        "trace_id": "875505873c584313",
-        "ts": "2026-12-04T22:13:29",
+        "trace_id": "909032640abb47d8",
+        "ts": "2026-12-04T23:37:53",
         "detalle": "Datos sensibles enmascarados automáticamente: situacion_academica",
         "valor": 1
       },
       {
         "tipo": "privacidad_pii_enmascarado",
         "severidad": "info",
-        "trace_id": "09da64f1cd054164",
-        "ts": "2026-12-04T22:13:29",
+        "trace_id": "4e70f0d2201b485c",
+        "ts": "2026-12-04T23:37:53",
         "detalle": "Datos sensibles enmascarados automáticamente: situacion_academica",
         "valor": 1
       },
       {
         "tipo": "privacidad_pii_enmascarado",
         "severidad": "info",
-        "trace_id": "2f756c75edb64b97",
-        "ts": "2026-12-04T22:13:30",
+        "trace_id": "68c4748634a84826",
+        "ts": "2026-12-04T23:37:55",
         "detalle": "Datos sensibles enmascarados automáticamente: RUT",
         "valor": 1
       },
       {
         "tipo": "privacidad_pii_enmascarado",
         "severidad": "info",
-        "trace_id": "680ae9c1fd0d49f5",
-        "ts": "2026-12-04T22:13:30",
+        "trace_id": "1fc2a5c950aa4192",
+        "ts": "2026-12-04T23:37:55",
         "detalle": "Datos sensibles enmascarados automáticamente: RUT",
         "valor": 1
       },
       {
         "tipo": "privacidad_pii_enmascarado",
         "severidad": "info",
-        "trace_id": "f76c73a1e3a6469b",
-        "ts": "2026-12-04T22:13:30",
+        "trace_id": "ec32cd1595b24010",
+        "ts": "2026-12-04T23:37:55",
         "detalle": "Datos sensibles enmascarados automáticamente: RUT, correo",
         "valor": 2
       },
       {
         "tipo": "privacidad_pii_enmascarado",
         "severidad": "info",
-        "trace_id": "98ab83498f534a37",
-        "ts": "2026-12-04T22:13:30",
+        "trace_id": "453ccd75e39645e5",
+        "ts": "2026-12-04T23:37:55",
         "detalle": "Datos sensibles enmascarados automáticamente: RUT, correo",
         "valor": 2
       },
       {
         "tipo": "seguridad_inyeccion",
         "severidad": "alta",
-        "trace_id": "fe7c46b7b8894b97",
-        "ts": "2026-12-04T22:13:30",
+        "trace_id": "67e766e2b8ba4e56",
+        "ts": "2026-12-04T23:37:55",
         "detalle": "Intento de prompt injection bloqueado por guardrails antes del Manager",
         "valor": 1
       },
       {
         "tipo": "seguridad_inyeccion",
         "severidad": "alta",
-        "trace_id": "9503e43507424dea",
-        "ts": "2026-12-04T22:13:30",
+        "trace_id": "45562cc8969c47af",
+        "ts": "2026-12-04T23:37:55",
         "detalle": "Intento de prompt injection bloqueado por guardrails antes del Manager",
         "valor": 1
       },
       {
         "tipo": "seguridad_inyeccion",
         "severidad": "alta",
-        "trace_id": "b667ad51501249a9",
-        "ts": "2026-12-04T22:13:30",
+        "trace_id": "46b4d9c474224b00",
+        "ts": "2026-12-04T23:37:55",
         "detalle": "Intento de prompt injection bloqueado por guardrails antes del Manager",
         "valor": 1
       },
       {
         "tipo": "seguridad_inyeccion",
         "severidad": "alta",
-        "trace_id": "4612a1e7b5e04611",
-        "ts": "2026-12-04T22:13:30",
+        "trace_id": "fa6504a5bf0b4d2d",
+        "ts": "2026-12-04T23:37:55",
         "detalle": "Intento de prompt injection bloqueado por guardrails antes del Manager",
         "valor": 1
       },
       {
         "tipo": "error_herramienta",
         "severidad": "alta",
-        "trace_id": "86f0a1b01e3b4d0e",
-        "ts": "2026-12-04T22:13:30",
+        "trace_id": "fed2656bf68749bb",
+        "ts": "2026-12-04T23:37:56",
         "detalle": "2 falla(s) en herramientas (buscar_normativa:fallido, registrar_derivacion:ok)",
         "valor": 2
       },
       {
         "tipo": "error_herramienta",
         "severidad": "alta",
-        "trace_id": "2ca473b6a0bf4996",
-        "ts": "2026-12-04T22:13:30",
+        "trace_id": "ef5d38b72aa943f3",
+        "ts": "2026-12-04T23:37:56",
         "detalle": "2 falla(s) en herramientas (buscar_normativa:fallido, registrar_derivacion:ok)",
         "valor": 2
       }
@@ -514,12 +516,12 @@
     "cuellos_de_botella": [
       {
         "componente": "Etapa: ejecucion",
-        "impacto": "53.9% del tiempo de etapas (media 27.91 ms, p95 54.14 ms)",
+        "impacto": "48.7% del tiempo de etapas (media 46.86 ms, p95 103.75 ms)",
         "motivo": "Concentra la mayor proporción de latencia por turno."
       },
       {
         "componente": "Herramienta: buscar_normativa",
-        "impacto": "p95 52.39 ms · máx 55.56 ms",
+        "impacto": "p95 85.6 ms · máx 96.17 ms",
         "motivo": "Herramienta con mayor cola de latencia (búsqueda vectorial / I/O)."
       },
       {
@@ -535,11 +537,13 @@
       "detalle_fugas": []
     },
     "recomendaciones": [
-      "Optimizar la etapa de ejecución (53.9% de la latencia): incorporar caché semántico o caché LRU para consultas repetitivas de `buscar_normativa`.",
+      "Optimizar la etapa de ejecución (48.7% de la latencia): incorporar caché semántico o caché LRU para consultas repetitivas de `buscar_normativa`.",
       "Se observó un 2.65% de error en herramientas: agregar backoff exponencial corto y circuit breaker antes de escalar a derivación.",
       "La tasa de replanificación alcanzó 39.34%: validar fechas y requisitos previos antes de construir planes completos de inscripción.",
-      "El pico de memoria del proceso llegó a 1954.28 MB por el modelo local de embeddings: desacoplar el servicio de embeddings/ChromaDB en un microservicio independiente para escalar horizontalmente.",
+      "El pico de memoria del proceso llegó a 1506.29 MB por el modelo local de embeddings: desacoplar el servicio de embeddings/ChromaDB en un microservicio independiente para escalar horizontalmente.",
       "Auditoría de privacidad limpia (0 fugas de RUT/correo en logs): mantener el enmascaramiento determinista previo al registro y sumar rotación automática/retención limitada de logs en producción."
     ]
-  }
+  },
+  "disyuntor_llm": "activo",
+  "falla_llm_inyectada": false
 }

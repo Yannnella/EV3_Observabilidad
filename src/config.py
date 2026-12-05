@@ -58,6 +58,10 @@ OBSERVABILIDAD_DIR = ROOT / "evaluacion"
 UMBRAL_LATENCIA_ANOMALA_MS = int(os.getenv("UMBRAL_LATENCIA_ANOMALA_MS", 1500))
 UMBRAL_ERROR_HERRAMIENTA = float(os.getenv("UMBRAL_ERROR_HERRAMIENTA", 0.05))
 UMBRAL_MEMORIA_ALTA_MB = float(os.getenv("UMBRAL_MEMORIA_ALTA_MB", 2048.0))
+# Disyuntor del LLM (corrección EP3): tras un fallo del LLM remoto, el agente deja de llamarlo durante
+# LLM_ENFRIAMIENTO_SEG segundos y usa su respaldo local. LLM_DISYUNTOR=0 lo desactiva (solo para medir el "antes").
+LLM_DISYUNTOR = os.getenv("LLM_DISYUNTOR", "1") != "0"
+LLM_ENFRIAMIENTO_SEG = int(os.getenv("LLM_ENFRIAMIENTO_SEG", 300))
 
 # --- Catálogos -----------------------------------------------------------
 AREAS = {
