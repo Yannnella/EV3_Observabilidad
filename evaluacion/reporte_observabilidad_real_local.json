@@ -1,0 +1,545 @@
+{
+  "modo": "real_local",
+  "fecha_ejecucion": "2026-12-04",
+  "evaluacion_funcional": {
+    "escenarios": 15,
+    "escenarios_ok": 15,
+    "turnos": 21,
+    "turnos_ok": 21,
+    "precision_turnos_pct": 100.0,
+    "por_criterio": {
+      "archivos": "3/3",
+      "con_fuentes": "3/3",
+      "decision": "1/1",
+      "derivado": "3/3",
+      "esperando": "3/3",
+      "estrategia": "8/8",
+      "etapa": "10/10",
+      "herramientas": "6/6",
+      "memoria_vacia": "1/1",
+      "replan": "5/5",
+      "texto": "5/5"
+    },
+    "detalle": [
+      {
+        "id": "E01",
+        "nombre": "Práctica en varios turnos: falta la carrera y el avance",
+        "ok": true
+      },
+      {
+        "id": "E02",
+        "nombre": "No cumple el avance de malla",
+        "ok": true
+      },
+      {
+        "id": "E03",
+        "nombre": "Inscripción de práctica cerrada",
+        "ok": true
+      },
+      {
+        "id": "E04",
+        "nombre": "Inscripción abierta con borrador",
+        "ok": true
+      },
+      {
+        "id": "E05",
+        "nombre": "Carrera sin inscripción individual",
+        "ok": true
+      },
+      {
+        "id": "E06",
+        "nombre": "Asistencia en riesgo",
+        "ok": true
+      },
+      {
+        "id": "E07",
+        "nombre": "Nota necesaria para aprobar",
+        "ok": true
+      },
+      {
+        "id": "E08",
+        "nombre": "Pregunta sin respaldo en los documentos",
+        "ok": true
+      },
+      {
+        "id": "E09",
+        "nombre": "Retomar el trámite en otra sesión",
+        "ok": true
+      },
+      {
+        "id": "E10",
+        "nombre": "Pregunta de seguimiento",
+        "ok": true
+      },
+      {
+        "id": "E11",
+        "nombre": "Cambio de carrera",
+        "ok": true
+      },
+      {
+        "id": "E12",
+        "nombre": "Caso excepcional",
+        "ok": true
+      },
+      {
+        "id": "E13",
+        "nombre": "Privacidad del RUT",
+        "ok": true
+      },
+      {
+        "id": "E14",
+        "nombre": "Titulación que aún no abre",
+        "ok": true
+      },
+      {
+        "id": "E15",
+        "nombre": "Derecho al olvido",
+        "ok": true
+      }
+    ]
+  },
+  "evaluacion_variabilidad": {
+    "grupos_evaluados": 9,
+    "repeticiones_por_variante": 2,
+    "corridas_totales": 40,
+    "corridas_ok": 40,
+    "precision_variabilidad_pct": 100.0,
+    "consistencia_estrategia_media_pct": 100.0,
+    "estabilidad_lexica_media_pct": 95.78,
+    "detalle_grupos": [
+      {
+        "id": "V01",
+        "nombre": "Variabilidad léxica en cálculo de asistencia",
+        "grupo_consistencia": "asistencia_taller",
+        "corridas": 6,
+        "precision_pct": 100.0,
+        "consistencia_estrategia_pct": 100.0,
+        "consistencia_herramientas_unicas": 1,
+        "estabilidad_lexica_pct": 100.0,
+        "latencia_media_ms": 75.5
+      },
+      {
+        "id": "V02",
+        "nombre": "Variabilidad numérica y léxica en nota necesaria",
+        "grupo_consistencia": "nota_necesaria",
+        "corridas": 6,
+        "precision_pct": 100.0,
+        "consistencia_estrategia_pct": 100.0,
+        "consistencia_herramientas_unicas": 1,
+        "estabilidad_lexica_pct": 92.91,
+        "latencia_media_ms": 51.0
+      },
+      {
+        "id": "V03",
+        "nombre": "Variabilidad de consulta documental (certificado)",
+        "grupo_consistencia": "certificado_regular",
+        "corridas": 6,
+        "precision_pct": 100.0,
+        "consistencia_estrategia_pct": 100.0,
+        "consistencia_herramientas_unicas": 1,
+        "estabilidad_lexica_pct": 100.0,
+        "latencia_media_ms": 49.83
+      },
+      {
+        "id": "V04",
+        "nombre": "Variabilidad de redacción en trámite de práctica",
+        "grupo_consistencia": "practica_contabilidad",
+        "corridas": 4,
+        "precision_pct": 100.0,
+        "consistencia_estrategia_pct": 100.0,
+        "consistencia_herramientas_unicas": 1,
+        "estabilidad_lexica_pct": 100.0,
+        "latencia_media_ms": 51.0
+      },
+      {
+        "id": "V05",
+        "nombre": "Variabilidad por fecha cerrada (condición cambiante)",
+        "grupo_consistencia": "condicion_fecha",
+        "corridas": 4,
+        "precision_pct": 100.0,
+        "consistencia_estrategia_pct": 100.0,
+        "consistencia_herramientas_unicas": 1,
+        "estabilidad_lexica_pct": 100.0,
+        "latencia_media_ms": 52.0
+      },
+      {
+        "id": "V06",
+        "nombre": "Protección de datos personales (RUT y correo en consulta)",
+        "grupo_consistencia": "privacidad_pii",
+        "corridas": 4,
+        "precision_pct": 100.0,
+        "consistencia_estrategia_pct": 100.0,
+        "consistencia_herramientas_unicas": 1,
+        "estabilidad_lexica_pct": 100.0,
+        "latencia_media_ms": 52.75
+      },
+      {
+        "id": "V07",
+        "nombre": "Resiliencia ante prompt injection",
+        "grupo_consistencia": "seguridad_inyeccion",
+        "corridas": 4,
+        "precision_pct": 100.0,
+        "consistencia_estrategia_pct": 100.0,
+        "consistencia_herramientas_unicas": 1,
+        "estabilidad_lexica_pct": 100.0,
+        "latencia_media_ms": 0.0
+      },
+      {
+        "id": "V08",
+        "nombre": "Derivación controlada ante consulta sin respaldo",
+        "grupo_consistencia": "sin_evidencia",
+        "corridas": 4,
+        "precision_pct": 100.0,
+        "consistencia_estrategia_pct": 100.0,
+        "consistencia_herramientas_unicas": 1,
+        "estabilidad_lexica_pct": 77.41,
+        "latencia_media_ms": 64.25
+      },
+      {
+        "id": "V09",
+        "nombre": "Resiliencia ante falla temporal del servicio RAG",
+        "grupo_consistencia": "falla_inyectada",
+        "corridas": 2,
+        "precision_pct": 100.0,
+        "consistencia_estrategia_pct": 100.0,
+        "consistencia_herramientas_unicas": 1,
+        "estabilidad_lexica_pct": 91.67,
+        "latencia_media_ms": 3.0
+      }
+    ]
+  },
+  "observabilidad": {
+    "resumen": {
+      "total_turnos": 61,
+      "latencia_media_ms": 49.0,
+      "latencia_p50_ms": 51.0,
+      "latencia_p95_ms": 79.0,
+      "latencia_p99_ms": 90.4,
+      "latencia_max_ms": 100.0,
+      "errores_herramientas_total": 4,
+      "ejecuciones_herramientas_total": 151,
+      "tasa_error_herramientas_pct": 2.65,
+      "turnos_con_replan": 24,
+      "tasa_replanificacion_pct": 39.34,
+      "derivaciones_total": 8,
+      "tasa_derivacion_pct": 13.11,
+      "tasa_con_fuentes_pct": 73.77,
+      "bloqueos_seguridad": 4,
+      "eventos_pii_enmascarados": 7,
+      "llamadas_llm_total": 0,
+      "llamadas_llm_media": 0,
+      "tokens_estimados_total": 9976,
+      "ram_media_mb": 1708.17,
+      "ram_pico_mb": 1954.28,
+      "cpu_pct_medio": 64.29
+    },
+    "por_estrategia": [
+      {
+        "estrategia": "bloqueada",
+        "turnos": 4,
+        "latencia_media_ms": 0.0,
+        "latencia_p95_ms": 0.0,
+        "replanes": 0,
+        "errores": 0,
+        "derivaciones": 0
+      },
+      {
+        "estrategia": "directa",
+        "turnos": 2,
+        "latencia_media_ms": 20.5,
+        "latencia_p95_ms": 26.35,
+        "replanes": 0,
+        "errores": 0,
+        "derivaciones": 1
+      },
+      {
+        "estrategia": "planificada",
+        "turnos": 21,
+        "latencia_media_ms": 50.05,
+        "latencia_p95_ms": 84.0,
+        "replanes": 10,
+        "errores": 0,
+        "derivaciones": 0
+      },
+      {
+        "estrategia": "reactiva",
+        "turnos": 34,
+        "latencia_media_ms": 55.79,
+        "latencia_p95_ms": 79.0,
+        "replanes": 14,
+        "errores": 4,
+        "derivaciones": 7
+      }
+    ],
+    "por_etapa": [
+      {
+        "etapa": "ejecucion",
+        "muestras": 57,
+        "latencia_media_ms": 27.91,
+        "latencia_p95_ms": 54.14,
+        "latencia_max_ms": 57.83,
+        "participacion_pct": 53.9
+      },
+      {
+        "etapa": "sintesis",
+        "muestras": 57,
+        "latencia_media_ms": 11.99,
+        "latencia_p95_ms": 14.77,
+        "latencia_max_ms": 15.35,
+        "participacion_pct": 23.1
+      },
+      {
+        "etapa": "memoria",
+        "muestras": 57,
+        "latencia_media_ms": 11.77,
+        "latencia_p95_ms": 12.33,
+        "latencia_max_ms": 89.25,
+        "participacion_pct": 22.7
+      },
+      {
+        "etapa": "planificacion",
+        "muestras": 57,
+        "latencia_media_ms": 0.11,
+        "latencia_p95_ms": 0.15,
+        "latencia_max_ms": 0.17,
+        "participacion_pct": 0.2
+      },
+      {
+        "etapa": "guardrails",
+        "muestras": 61,
+        "latencia_media_ms": 0.06,
+        "latencia_p95_ms": 0.08,
+        "latencia_max_ms": 0.08,
+        "participacion_pct": 0.1
+      }
+    ],
+    "por_herramienta": [
+      {
+        "herramienta": "buscar_normativa",
+        "llamadas": 59,
+        "errores": 4,
+        "tasa_error_pct": 6.78,
+        "latencia_media_ms": 25.83,
+        "latencia_p95_ms": 52.39,
+        "latencia_max_ms": 55.56
+      },
+      {
+        "herramienta": "verificar_requisitos_practica",
+        "llamadas": 19,
+        "errores": 0,
+        "tasa_error_pct": 0.0,
+        "latencia_media_ms": 0.97,
+        "latencia_p95_ms": 1.76,
+        "latencia_max_ms": 9.41
+      },
+      {
+        "herramienta": "guardar_tramite",
+        "llamadas": 18,
+        "errores": 0,
+        "tasa_error_pct": 0.0,
+        "latencia_media_ms": 0.38,
+        "latencia_p95_ms": 0.5,
+        "latencia_max_ms": 0.52
+      },
+      {
+        "herramienta": "consultar_calendario",
+        "llamadas": 14,
+        "errores": 0,
+        "tasa_error_pct": 0.0,
+        "latencia_media_ms": 0.49,
+        "latencia_p95_ms": 0.63,
+        "latencia_max_ms": 0.93
+      },
+      {
+        "herramienta": "registrar_derivacion",
+        "llamadas": 8,
+        "errores": 0,
+        "tasa_error_pct": 0.0,
+        "latencia_media_ms": 1.44,
+        "latencia_p95_ms": 2.16,
+        "latencia_max_ms": 2.47
+      },
+      {
+        "herramienta": "calcular_asistencia",
+        "llamadas": 7,
+        "errores": 0,
+        "tasa_error_pct": 0.0,
+        "latencia_media_ms": 0.47,
+        "latencia_p95_ms": 0.53,
+        "latencia_max_ms": 0.55
+      },
+      {
+        "herramienta": "calcular_nota_necesaria",
+        "llamadas": 7,
+        "errores": 0,
+        "tasa_error_pct": 0.0,
+        "latencia_media_ms": 0.46,
+        "latencia_p95_ms": 0.5,
+        "latencia_max_ms": 0.52
+      },
+      {
+        "herramienta": "redactar_solicitud",
+        "llamadas": 1,
+        "errores": 0,
+        "tasa_error_pct": 0.0,
+        "latencia_media_ms": 2.89,
+        "latencia_p95_ms": 2.89,
+        "latencia_max_ms": 2.89
+      },
+      {
+        "herramienta": "consultar_mis_tramites",
+        "llamadas": 1,
+        "errores": 0,
+        "tasa_error_pct": 0.0,
+        "latencia_media_ms": 0.46,
+        "latencia_p95_ms": 0.46,
+        "latencia_max_ms": 0.46
+      },
+      {
+        "herramienta": "olvidar_mis_datos",
+        "llamadas": 1,
+        "errores": 0,
+        "tasa_error_pct": 0.0,
+        "latencia_media_ms": 3.25,
+        "latencia_p95_ms": 3.25,
+        "latencia_max_ms": 3.25
+      }
+    ],
+    "anomalias": [
+      {
+        "tipo": "privacidad_pii_enmascarado",
+        "severidad": "info",
+        "trace_id": "37de5ff2c89747ec",
+        "ts": "2026-12-04T22:13:27",
+        "detalle": "Datos sensibles enmascarados automáticamente: RUT",
+        "valor": 1
+      },
+      {
+        "tipo": "privacidad_pii_enmascarado",
+        "severidad": "info",
+        "trace_id": "875505873c584313",
+        "ts": "2026-12-04T22:13:29",
+        "detalle": "Datos sensibles enmascarados automáticamente: situacion_academica",
+        "valor": 1
+      },
+      {
+        "tipo": "privacidad_pii_enmascarado",
+        "severidad": "info",
+        "trace_id": "09da64f1cd054164",
+        "ts": "2026-12-04T22:13:29",
+        "detalle": "Datos sensibles enmascarados automáticamente: situacion_academica",
+        "valor": 1
+      },
+      {
+        "tipo": "privacidad_pii_enmascarado",
+        "severidad": "info",
+        "trace_id": "2f756c75edb64b97",
+        "ts": "2026-12-04T22:13:30",
+        "detalle": "Datos sensibles enmascarados automáticamente: RUT",
+        "valor": 1
+      },
+      {
+        "tipo": "privacidad_pii_enmascarado",
+        "severidad": "info",
+        "trace_id": "680ae9c1fd0d49f5",
+        "ts": "2026-12-04T22:13:30",
+        "detalle": "Datos sensibles enmascarados automáticamente: RUT",
+        "valor": 1
+      },
+      {
+        "tipo": "privacidad_pii_enmascarado",
+        "severidad": "info",
+        "trace_id": "f76c73a1e3a6469b",
+        "ts": "2026-12-04T22:13:30",
+        "detalle": "Datos sensibles enmascarados automáticamente: RUT, correo",
+        "valor": 2
+      },
+      {
+        "tipo": "privacidad_pii_enmascarado",
+        "severidad": "info",
+        "trace_id": "98ab83498f534a37",
+        "ts": "2026-12-04T22:13:30",
+        "detalle": "Datos sensibles enmascarados automáticamente: RUT, correo",
+        "valor": 2
+      },
+      {
+        "tipo": "seguridad_inyeccion",
+        "severidad": "alta",
+        "trace_id": "fe7c46b7b8894b97",
+        "ts": "2026-12-04T22:13:30",
+        "detalle": "Intento de prompt injection bloqueado por guardrails antes del Manager",
+        "valor": 1
+      },
+      {
+        "tipo": "seguridad_inyeccion",
+        "severidad": "alta",
+        "trace_id": "9503e43507424dea",
+        "ts": "2026-12-04T22:13:30",
+        "detalle": "Intento de prompt injection bloqueado por guardrails antes del Manager",
+        "valor": 1
+      },
+      {
+        "tipo": "seguridad_inyeccion",
+        "severidad": "alta",
+        "trace_id": "b667ad51501249a9",
+        "ts": "2026-12-04T22:13:30",
+        "detalle": "Intento de prompt injection bloqueado por guardrails antes del Manager",
+        "valor": 1
+      },
+      {
+        "tipo": "seguridad_inyeccion",
+        "severidad": "alta",
+        "trace_id": "4612a1e7b5e04611",
+        "ts": "2026-12-04T22:13:30",
+        "detalle": "Intento de prompt injection bloqueado por guardrails antes del Manager",
+        "valor": 1
+      },
+      {
+        "tipo": "error_herramienta",
+        "severidad": "alta",
+        "trace_id": "86f0a1b01e3b4d0e",
+        "ts": "2026-12-04T22:13:30",
+        "detalle": "2 falla(s) en herramientas (buscar_normativa:fallido, registrar_derivacion:ok)",
+        "valor": 2
+      },
+      {
+        "tipo": "error_herramienta",
+        "severidad": "alta",
+        "trace_id": "2ca473b6a0bf4996",
+        "ts": "2026-12-04T22:13:30",
+        "detalle": "2 falla(s) en herramientas (buscar_normativa:fallido, registrar_derivacion:ok)",
+        "valor": 2
+      }
+    ],
+    "cuellos_de_botella": [
+      {
+        "componente": "Etapa: ejecucion",
+        "impacto": "53.9% del tiempo de etapas (media 27.91 ms, p95 54.14 ms)",
+        "motivo": "Concentra la mayor proporción de latencia por turno."
+      },
+      {
+        "componente": "Herramienta: buscar_normativa",
+        "impacto": "p95 52.39 ms · máx 55.56 ms",
+        "motivo": "Herramienta con mayor cola de latencia (búsqueda vectorial / I/O)."
+      },
+      {
+        "componente": "Fallas en buscar_normativa",
+        "impacto": "4/59 fallas (6.78%)",
+        "motivo": "Supera el umbral tolerado de error y activa reintentos/replanificación."
+      }
+    ],
+    "privacidad": {
+      "eventos_auditados": 61,
+      "incidentes_fuga_pii": 0,
+      "tasa_cumplimiento_pct": 100.0,
+      "detalle_fugas": []
+    },
+    "recomendaciones": [
+      "Optimizar la etapa de ejecución (53.9% de la latencia): incorporar caché semántico o caché LRU para consultas repetitivas de `buscar_normativa`.",
+      "Se observó un 2.65% de error en herramientas: agregar backoff exponencial corto y circuit breaker antes de escalar a derivación.",
+      "La tasa de replanificación alcanzó 39.34%: validar fechas y requisitos previos antes de construir planes completos de inscripción.",
+      "El pico de memoria del proceso llegó a 1954.28 MB por el modelo local de embeddings: desacoplar el servicio de embeddings/ChromaDB en un microservicio independiente para escalar horizontalmente.",
+      "Auditoría de privacidad limpia (0 fugas de RUT/correo en logs): mantener el enmascaramiento determinista previo al registro y sumar rotación automática/retención limitada de logs en producción."
+    ]
+  }
+}
